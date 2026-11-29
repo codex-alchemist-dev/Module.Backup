@@ -18,6 +18,11 @@ public static class ManifestCodec
     /// <summary>Default value of the "format" member when a caller does not supply one.</summary>
     public const string DefaultFormatName = "backup-manifest";
 
+    /// <summary>Writes a manifest as UTF-8 JSON.</summary>
+    /// <param name="manifest">The manifest. Entries must be unique and sorted by path.</param>
+    /// <param name="formatName">Value of the "format" member. Defaults to <see cref="DefaultFormatName"/>.</param>
+    /// <returns>The serialised manifest bytes.</returns>
+    /// <exception cref="ArgumentException">An entry has a bad path, length or hash, or entries are unsorted or duplicated.</exception>
     public static byte[] Serialize(BackupManifest manifest, string formatName = DefaultFormatName)
     {
         ArgumentNullException.ThrowIfNull(manifest);
@@ -157,7 +162,9 @@ public static class ManifestCodec
 /// <summary>Outcome of <see cref="ManifestCodec.TryParse"/>: a manifest, or an error message.</summary>
 public sealed record ManifestParseResult(BackupManifest? Manifest, string? Error)
 {
+    /// <summary>Creates a successful parse result.</summary>
     public static ManifestParseResult Ok(BackupManifest manifest) => new(manifest, null);
 
+    /// <summary>Creates a failed parse result.</summary>
     public static ManifestParseResult Fail(string error) => new(null, error);
 }

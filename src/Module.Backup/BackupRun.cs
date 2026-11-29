@@ -3,8 +3,11 @@ namespace Cdax.Backup;
 /// <summary>Outcome state of one run. Runs are recorded before they start and finished after they end.</summary>
 public enum BackupState
 {
+    /// <summary>The run has started and has not finished.</summary>
     Running,
+    /// <summary>The run finished without error.</summary>
     Succeeded,
+    /// <summary>The run ended with an error.</summary>
     Failed,
 }
 

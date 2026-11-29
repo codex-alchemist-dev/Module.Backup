@@ -1,5 +1,6 @@
 namespace Cdax.Backup.Manifest;
 
+/// <summary>Kinds of layout problem found in a bundle.</summary>
 public enum BundleLayoutFindingKind
 {
     /// <summary>The bundle has no manifest file at <see cref="BundleLayoutValidator.ManifestPath"/>.</summary>
@@ -9,6 +10,9 @@ public enum BundleLayoutFindingKind
     ManifestMalformed,
 }
 
+/// <summary>One layout problem.</summary>
+/// <param name="Kind">What is wrong with the layout.</param>
+/// <param name="Detail">Human-readable detail for the problem.</param>
 public sealed record BundleLayoutFinding(BundleLayoutFindingKind Kind, string Detail);
 
 /// <summary>
@@ -17,6 +21,7 @@ public sealed record BundleLayoutFinding(BundleLayoutFindingKind Kind, string De
 /// </summary>
 public sealed record BundleLayoutResult(IReadOnlyList<BundleLayoutFinding> LayoutFindings, ManifestVerificationResult? Contents)
 {
+    /// <summary>True when there are no layout findings and the payload matches the manifest.</summary>
     public bool IsValid => LayoutFindings.Count == 0 && Contents is { IsValid: true };
 }
 
@@ -26,6 +31,10 @@ public static class BundleLayoutValidator
     /// <summary>Manifest location at the bundle root (JSON, see <see cref="ManifestCodec"/>).</summary>
     public const string ManifestPath = "MANIFEST.json";
 
+    /// <summary>Validates a bundle given as (relative path, bytes) pairs.</summary>
+    /// <param name="files">All files in the bundle, including the manifest at <see cref="ManifestPath"/>.</param>
+    /// <param name="formatName">Expected manifest format name. Use the name the bundle was written with.</param>
+    /// <returns>Layout findings and, when the manifest is readable, the payload verification result.</returns>
     public static BundleLayoutResult Validate(IEnumerable<(string Path, byte[] Bytes)> files, string formatName = ManifestCodec.DefaultFormatName)
     {
         ArgumentNullException.ThrowIfNull(files);
