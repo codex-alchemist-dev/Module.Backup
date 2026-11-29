@@ -1,25 +1,147 @@
-# Module.Backup
+# Cdax.Backup
 
-Backup contracts, retention rules, bundle manifests and integrity checks, as a shared library for .NET 11.
+Backup contracts, retention rules, bundle manifests and integrity checks for .NET.
 
-Namespace: `Cdax.Backup` (the project and repository are named `Module.Backup`).
+- **Package:** `Cdax.Backup` (project `Module.Backup`)
+- **Targets:** `net10.0` (LTS) and `net11.0`
+- **Dependencies:** none beyond the .NET base library
+- **Licence:** AGPL-3.0-only
 
-## What is in this library
+The library is pure logic and contracts. It does no database, network or process work. Programs supply those through their own providers, which implement the contracts below.
 
-- Contracts: `IBackupTarget` (offsite store), `IBackupEngine` (local base-backup engine), and the record types `BackupRun`, `BackupSet`, `OffsiteSnapshot`, and the `BackupKind` and `BackupState` enums.
-- `Retention.RetentionPlanner`: pure rules for which base sets to keep and where WAL can be trimmed.
-- `Manifest.*`: a SHA-256 manifest of every file in a bundle (writer, codec, verifier, layout validator, path normalisation).
-- `Restore.BackupSetDigest`: size and SHA-256 of a file.
+## What it provides
 
-## What is not in this library
+| Area | Types | Purpose |
+|---|---|---|
+| Contracts | `IBackupTarget`, `IBackupEngine` | Offsite store and local base-backup engine that providers implement. |
+| Records | `BackupRun`, `BackupSet`, `OffsiteSnapshot` | Run, base set and snapshot descriptions. |
+| Enums | `BackupKind`, `BackupState` | Kind of run and run outcome. |
+| Retention | `RetentionPlanner`, `RetentionPlan` | Which base sets to keep and where WAL can be trimmed. |
+| Manifests | `BackupManifest`, `ManifestWriter`, `ManifestCodec`, `ManifestVerifier` | SHA-256 manifest of every file in a bundle. |
+| Bundles | `BundleLayoutValidator`, `BundlePath` | Layout check and path normalisation. |
+| Digests | `BackupSetDigest` | Size and SHA-256 of one file. |
 
-Providers and policy stay in the program that uses the library: database tools (for example `pg_basebackup`), restic or other offsite clients, process runners, job schedulers, settings, encryption and recovery bundles, and any product-specific file filters or retention windows.
+## Usage
 
-## Rules
+### Keep the newest base sets
 
-- No third-party package dependencies. The library uses only the .NET base library.
-- Pure logic and contracts only; no I/O beyond the single file digest.
-- The manifest format name is a parameter. The default is `backup-manifest`. A consumer with bundles written under an older name passes that name to `ManifestCodec` and `BundleLayoutValidator`.
+```csharp
+using Cdax.Backup;
+using Cdax.Backup.Retention;
+
+IReadOnlyList<BackupSet> sets = existingSets;
+RetentionPlan plan = RetentionPlanner.Plan(sets, baseSetsKept: 3);
+
+foreach (var old in plan.Delete)
+{
+    Console.WriteLine($"Delete {old.SetId} at {old.Path}");
+}
+// WAL older than plan.WalKeepFrom is not needed by any kept set.
+```
+
+`RetentionPlanner.Plan` throws `ArgumentOutOfRangeException` when `baseSetsKept` is below 1 and `InvalidOperationException` when the list is empty.
+
+### Write a manifest for a bundle
+
+```csharp
+using System.Text;
+using Cdax.Backup.Manifest;
+
+var files = new (string Path, byte[] Bytes)[]
+{
+    ("vault/index.md", Encoding.UTF8.GetBytes("# Index\n")),
+    ("data/charter.json", Encoding.UTF8.GetBytes("{}")),
+};
+
+BackupManifest manifest = ManifestWriter.Build(files);
+byte[] manifestBytes = ManifestCodec.Serialize(manifest);
+// Store manifestBytes as BundleLayoutValidator.ManifestPath ("MANIFEST.json") in the bundle.
+```
+
+Entries are sorted by path, so one set of files always produces the same bytes.
+
+### Verify a bundle
+
+```csharp
+using Cdax.Backup.Manifest;
+
+var parsed = ManifestCodec.TryParse(manifestBytes);
+if (parsed.Manifest is null)
+{
+    throw new InvalidDataException(parsed.Error);
+}
+
+ManifestVerificationResult result = ManifestVerifier.Verify(parsed.Manifest, files);
+foreach (var finding in result.Findings)
+{
+    Console.WriteLine($"{finding.Kind}: {finding.Path}");
+}
+```
+
+Each finding is `Missing`, `Unexpected` or `HashMismatch`.
+
+### Check a whole bundle, manifest included
+
+```csharp
+using Cdax.Backup.Manifest;
+
+var allFiles = files.Append((BundleLayoutValidator.ManifestPath, manifestBytes)).ToArray();
+BundleLayoutResult check = BundleLayoutValidator.Validate(allFiles);
+
+if (!check.IsValid)
+{
+    // check.LayoutFindings lists a missing or malformed manifest.
+    // check.Contents lists payload mismatches, when the manifest was readable.
+}
+```
+
+### Use a different manifest format name
+
+Manifests carry a `format` value. The default is `backup-manifest`. A program that wrote bundles under another name passes that name to read them:
+
+```csharp
+var legacy = ManifestCodec.TryParse(legacyBytes, formatName: "my-legacy-manifest");
+```
+
+### Digest one file
+
+```csharp
+using Cdax.Backup.Restore;
+
+var digest = await BackupSetDigest.DescribeFileAsync("/backups/base.tar", ct);
+if (digest is { } d)
+{
+    Console.WriteLine($"{d.SizeBytes} bytes, sha256:{d.Sha256Hex}");
+}
+```
+
+It returns `null` when the file does not exist.
+
+### Implement an offsite target
+
+```csharp
+using Cdax.Backup;
+
+public sealed class FolderTarget : IBackupTarget
+{
+    public string Name => "folder";
+
+    public Task<OffsiteSnapshot> PutDirectoryAsync(string localDirectory, IReadOnlyList<string> tags, CancellationToken ct) =>
+        throw new NotImplementedException("Copy the directory and return its snapshot.");
+
+    public Task<IReadOnlyList<OffsiteSnapshot>> ListAsync(CancellationToken ct) =>
+        throw new NotImplementedException("Return snapshots, newest first.");
+}
+```
+
+Providers own their storage, credentials and transport. This library never sends bytes anywhere.
+
+## Design rules
+
+- **Pure:** no I/O, except the one file read in `BackupSetDigest`.
+- **No providers:** database tools, cloud or offsite clients, process runners and schedulers stay outside this library.
+- **Portable:** namespaces are `Cdax.Backup*`, and nothing names a product or a tenant.
+- **Stable format:** manifests are defined by `ManifestCodec`. Unknown JSON members are rejected, so a manifest cannot carry data a reader does not check.
 
 ## Build and test
 
@@ -29,8 +151,12 @@ dotnet format Module.Backup.slnx --verify-no-changes
 dotnet run --project tests/Module.Backup.Tests -c Release
 ```
 
-Requires the .NET SDK pinned in `global.json` (11.0.100 or a later feature band).
+The solution builds with warnings as errors and generated XML documentation, so every public member needs a doc comment.
+
+## Versioning
+
+SemVer. Pre-1.0 minor versions may change the API. The first release is `0.1.0`.
 
 ## Licence
 
-AGPL-3.0-only. See `LICENSE`.
+AGPL-3.0-only. Copyright The Bazaar Authors. See `LICENSE`.

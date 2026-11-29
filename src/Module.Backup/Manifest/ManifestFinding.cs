@@ -1,5 +1,6 @@
 namespace Cdax.Backup.Manifest;
 
+/// <summary>Kinds of difference between a manifest and the files.</summary>
 public enum ManifestFindingKind
 {
     /// <summary>Listed in the manifest but absent from the files.</summary>
@@ -18,5 +19,6 @@ public sealed record ManifestFinding(ManifestFindingKind Kind, string Path, stri
 /// <summary>Result of checking files against a manifest. Findings are sorted by path (ordinal), then kind.</summary>
 public sealed record ManifestVerificationResult(IReadOnlyList<ManifestFinding> Findings)
 {
+    /// <summary>True when the files match the manifest exactly.</summary>
     public bool IsValid => Findings.Count == 0;
 }

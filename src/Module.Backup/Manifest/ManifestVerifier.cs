@@ -3,6 +3,11 @@ namespace Cdax.Backup.Manifest;
 /// <summary>Checks (relative path, bytes) pairs against a manifest. Pure and deterministic: no I/O.</summary>
 public static class ManifestVerifier
 {
+    /// <summary>Checks (relative path, bytes) pairs against a manifest.</summary>
+    /// <param name="manifest">The manifest to check against.</param>
+    /// <param name="files">The files as (relative path, bytes) pairs.</param>
+    /// <returns>Every difference found, sorted by path then kind.</returns>
+    /// <exception cref="ArgumentException">The manifest or the files list a path more than once after normalisation.</exception>
     public static ManifestVerificationResult Verify(BackupManifest manifest, IEnumerable<(string Path, byte[] Bytes)> files)
     {
         ArgumentNullException.ThrowIfNull(manifest);

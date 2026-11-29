@@ -6,6 +6,10 @@ namespace Cdax.Backup.Manifest;
 /// </summary>
 public static class BundlePath
 {
+    /// <summary>Normalises a bundle-relative path to its canonical spelling.</summary>
+    /// <param name="path">The path to normalise.</param>
+    /// <returns>The path with forward slashes.</returns>
+    /// <exception cref="ArgumentException">The path is empty, absolute, has a drive letter, contains control characters, or has an empty, "." or ".." segment.</exception>
     public static string Normalize(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
