@@ -3,7 +3,7 @@
 Backup contracts, retention rules, bundle manifests and integrity checks for .NET.
 
 - **Package:** `Cdax.Backup` (project `Module.Backup`)
-- **Targets:** `net10.0` (LTS) and `net11.0`
+- **Targets:** `net11.0` (current stable), with the `net12.0` preview as an advisory CI leg
 - **Dependencies:** none beyond the .NET base library
 - **Licence:** AGPL-3.0-only
 
